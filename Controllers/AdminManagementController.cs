@@ -1,10 +1,12 @@
 using System;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using LedgerLink.Filters;
 using LedgerLink.Interface;
 using LedgerLink.Models;
 using LedgerLink.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace LedgerLink.Controllers
 {
@@ -19,58 +21,103 @@ namespace LedgerLink.Controllers
             _emailService = emailService;
         }
 
-        // GET: /AdminManagement/Register
-        // Only show registration if no admin exists
-        public async Task<IActionResult> Register()
+        // GET: /AdminManagement/Team (Owner only)
+        [RequireShopOwner]
+        public async Task<IActionResult> Team()
         {
-            // Check if any admin already exists
-            if (await _adminRepo.HasAnyAdminAsync())
-            {
-                TempData["Error"] = "Admin account already exists. Please login.";
-                return RedirectToAction("Login", "Account");
-            }
+            var shopId = SessionAuthHelper.GetShopId(HttpContext.Session);
+            var currentUserId = SessionAuthHelper.GetUserId(HttpContext.Session);
+            var admins = await _adminRepo.GetAdminsByShopIdAsync(shopId);
 
+            ViewBag.CurrentUserId = currentUserId;
+            return View(admins);
+        }
+
+        // GET: /AdminManagement/AddAdmin (Owner only)
+        [RequireShopOwner]
+        public IActionResult AddAdmin()
+        {
             return View();
         }
 
-        // POST: /AdminManagement/Register
+        // POST: /AdminManagement/AddAdmin (Owner only)
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Register(AdminRegisterViewModel model)
+        [RequireShopOwner]
+        public async Task<IActionResult> AddAdmin(AddShopAdminViewModel model)
         {
-            // Check if any admin already exists
-            if (await _adminRepo.HasAnyAdminAsync())
+            if (!ModelState.IsValid)
             {
-                TempData["Error"] = "Admin account already exists. Please login.";
-                return RedirectToAction("Login", "Account");
+                return View(model);
             }
 
-            if (ModelState.IsValid)
+            var normalizedEmail = model.Email.Trim().ToLowerInvariant();
+            if (await _adminRepo.EmailExistsAsync(normalizedEmail))
             {
-                // Check if email already exists
-                if (await _adminRepo.EmailExistsAsync(model.Email))
-                {
-                    ModelState.AddModelError("Email", "This email is already registered.");
-                    return View(model);
-                }
-
-                // Create new admin
-                var admin = new Admin
-                {
-                    Email = model.Email,
-                    FullName = model.FullName,
-                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(model.Password),
-                    IsActive = true,
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                await _adminRepo.CreateAsync(admin);
-
-                TempData["Success"] = "Admin account created successfully! Please login.";
-                return RedirectToAction("Login", "Account");
+                ModelState.AddModelError("Email", "An account with this email already exists.");
+                return View(model);
             }
 
-            return View(model);
+            var shopId = SessionAuthHelper.GetShopId(HttpContext.Session);
+            var ownerId = SessionAuthHelper.GetUserId(HttpContext.Session);
+
+            var newAdmin = new Admin
+            {
+                Id = Guid.NewGuid(),
+                ShopId = shopId,
+                Email = normalizedEmail,
+                FullName = model.FullName.Trim(),
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(model.Password),
+                Role = "Admin",
+                CreatedByAdminId = ownerId,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                FailedLoginAttempts = 0
+            };
+
+            try
+            {
+                await _adminRepo.CreateAsync(newAdmin);
+                TempData["Success"] = $"Admin '{newAdmin.FullName}' ({newAdmin.Email}) has been added to your shop.";
+                return RedirectToAction(nameof(Team));
+            }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError("Email", "An account with this email already exists.");
+                return View(model);
+            }
+        }
+
+        // POST: /AdminManagement/ToggleStatus (Owner only)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequireShopOwner]
+        public async Task<IActionResult> ToggleStatus(Guid id)
+        {
+            var shopId = SessionAuthHelper.GetShopId(HttpContext.Session);
+            var currentUserId = SessionAuthHelper.GetUserId(HttpContext.Session);
+
+            var targetAdmin = await _adminRepo.GetByIdAndShopAsync(id, shopId);
+            if (targetAdmin == null)
+            {
+                TempData["Error"] = "Admin not found in your shop.";
+                return RedirectToAction(nameof(Team));
+            }
+
+            if (targetAdmin.Id == currentUserId || string.Equals(targetAdmin.Role, "Owner", StringComparison.Ordinal))
+            {
+                TempData["Error"] = "You cannot deactivate a Shop Owner account.";
+                return RedirectToAction(nameof(Team));
+            }
+
+            targetAdmin.IsActive = !targetAdmin.IsActive;
+            await _adminRepo.UpdateAsync(targetAdmin);
+
+            TempData["Success"] = targetAdmin.IsActive
+                ? $"Admin '{targetAdmin.FullName}' has been activated."
+                : $"Admin '{targetAdmin.FullName}' has been deactivated.";
+
+            return RedirectToAction(nameof(Team));
         }
 
         // GET: /AdminManagement/ForgotPassword

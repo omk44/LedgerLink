@@ -27,6 +27,20 @@ namespace LedgerLink.Services
             return shop;
         }
 
+        public async Task<(Shop Shop, Admin Owner)> RegisterShopWithOwnerAsync(Shop shop, Admin owner)
+        {
+            owner.Email = owner.Email.Trim().ToLowerInvariant();
+            shop.ShopEmail = shop.ShopEmail.Trim().ToLowerInvariant();
+
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            _context.Shops.Add(shop);
+            _context.Admins.Add(owner);
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return (shop, owner);
+        }
+
         public async Task UpdateAsync(Shop shop)
         {
             _context.Shops.Update(shop);

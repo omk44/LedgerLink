@@ -63,3 +63,7 @@ Thumbs.db
 .elasticbeanstalk/*
 !.elasticbeanstalk/*.cfg.yml
 !.elasticbeanstalk/*.global.yml
+
+# React / Node client build artifacts
+client/node_modules/
+client/dist/

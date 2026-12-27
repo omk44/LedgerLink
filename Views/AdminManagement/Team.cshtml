@@ -1,0 +1,113 @@
+@using Microsoft.AspNetCore.Http
+@model IEnumerable<LedgerLink.Models.Admin>
+
+@{
+    ViewData["Title"] = "Manage Shop Admins";
+    var currentUserId = ViewBag.CurrentUserId as Guid?;
+    var shopName = Context.Session.GetString("ShopName") ?? "Your Shop";
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">
+                <i class="fas fa-users-cog me-2"></i>Shop Team & Admins
+            </h2>
+            <p class="text-muted mb-0">Manage staff admin accounts for <strong>@shopName</strong>. Only you (the Shop Owner) can add or deactivate admins.</p>
+        </div>
+        <a asp-action="AddAdmin" class="btn btn-primary">
+            <i class="fas fa-user-plus me-2"></i>Add Admin
+        </a>
+    </div>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="fas fa-check-circle me-2"></i>@TempData["Success"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i>@TempData["Error"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Name / Username</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Last Login</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var admin in Model)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@admin.FullName</td>
+                                <td>@admin.Email</td>
+                                <td>
+                                    @if (admin.Role == "Owner")
+                                    {
+                                        <span class="badge bg-primary"><i class="fas fa-crown me-1"></i>Owner</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary"><i class="fas fa-user-shield me-1"></i>Admin</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (admin.IsActive)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-danger">Inactive</span>
+                                    }
+                                </td>
+                                <td class="text-muted">
+                                    @(admin.LastLoginAt.HasValue ? admin.LastLoginAt.Value.ToLocalTime().ToString("g") : "Never")
+                                </td>
+                                <td class="text-end">
+                                    @if (admin.Role != "Owner" && admin.Id != currentUserId)
+                                    {
+                                        <form asp-action="ToggleStatus" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@admin.Id" />
+                                            @if (admin.IsActive)
+                                            {
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                    <i class="fas fa-user-slash me-1"></i>Deactivate
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <button type="submit" class="btn btn-sm btn-outline-success">
+                                                    <i class="fas fa-user-check me-1"></i>Activate
+                                                </button>
+                                            }
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Primary Owner</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

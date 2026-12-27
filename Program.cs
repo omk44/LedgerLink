@@ -1,16 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using LedgerLink.Data;
 using LedgerLink.Interface;
 using LedgerLink.Services;
 using LedgerLink.ViewModels;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -78,6 +82,86 @@ builder.Services.AddTransient<QrCodeService>();
 builder.Services.AddTransient<IEmailService, EmailService>();
 builder.Services.AddScoped<IFestivalRepo, FestivalRepo>();
 builder.Services.AddScoped<IDiscountRuleRepo, DiscountRuleRepo>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<ICurrentTenantService, CurrentTenantService>();
+
+// Configure JWT Bearer Authentication for /api/* endpoints (React SPA)
+var jwtSecretKey = builder.Configuration["JwtSettings:SecretKey"];
+if (string.IsNullOrWhiteSpace(jwtSecretKey))
+{
+    if (builder.Environment.IsDevelopment())
+    {
+        jwtSecretKey = "LedgerLink-Dev-Only-JWT-Signing-Key-Change-In-Prod-2026!";
+    }
+    else
+    {
+        throw new InvalidOperationException("JwtSettings:SecretKey must be configured in production.");
+    }
+}
+
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = builder.Configuration["JwtSettings:Issuer"] ?? "LedgerLink",
+        ValidAudience = builder.Configuration["JwtSettings:Audience"] ?? "LedgerLinkClient",
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecretKey)),
+        ClockSkew = TimeSpan.FromSeconds(30)
+    };
+});
+
+builder.Services.AddAuthorization();
+
+// Configure CORS for decoupled React frontend (AllowCredentials required for HttpOnly refresh cookie)
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? new[] { "http://localhost:5173", "http://localhost:3000" };
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("ReactFrontend", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
+// Swagger/OpenAPI for API exploration & React integration
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo { Title = "LedgerLink API", Version = "v1" });
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "Bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Enter your JWT access token (without 'Bearer ' prefix)."
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 var app = builder.Build();
 
@@ -87,6 +171,8 @@ app.UseRequestLocalization(); // Must be before UseRouting()
 if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
+    app.UseSwagger();
+    app.UseSwaggerUI();
 }
 else
 {
@@ -104,8 +190,14 @@ app.UseStaticFiles();
 
 app.UseRouting();
 
-// Enable Session Middleware
+app.UseCors("ReactFrontend");
+
+// Enable Session Middleware (for Razor MVC views)
 app.UseSession();
+
+// Enable JWT Authentication & Authorization (for /api/* endpoints)
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Add health check endpoint for Render
 app.MapHealthChecks("/health");

@@ -1,4 +1,4 @@
-﻿@using Microsoft.AspNetCore.Http;
+@using Microsoft.AspNetCore.Http;
 
 @{
     // Access shop info from session (set during login)
@@ -116,6 +116,15 @@
                                             <i class="fas fa-percentage me-2 text-warning"></i>@SR["FestivalsAndDiscounts"]
                                         </a>
                                     </li>
+                                    @if (Context.Session.GetString("AdminRole") == "Owner")
+                                    {
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <a class="dropdown-item" asp-area="" asp-controller="AdminManagement" asp-action="Team">
+                                                <i class="fas fa-users-cog me-2 text-info"></i>Manage Admins
+                                            </a>
+                                        </li>
+                                    }
                                 </ul>
                             </li>
                             <li class="nav-item">
@@ -146,19 +155,30 @@
                         </li>
                         @if (Context.Session.GetString("IsAdminLoggedIn") == "true")
                         {
+                            var currentAdminName = Context.Session.GetString("AdminName") ?? "Admin";
+                            var currentAdminRole = Context.Session.GetString("AdminRole") ?? "Admin";
                             <li class="nav-item dropdown">
                                 <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                     <div class="user-avatar me-2">
                                         <i class="fas fa-user-shield"></i>
                                     </div>
-                                    Admin
+                                    <span>@currentAdminName</span>
+                                    <span class="badge @(currentAdminRole == "Owner" ? "bg-primary" : "bg-secondary") ms-2">@currentAdminRole</span>
                                 </a>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0">
                                     <li>
                                         <h6 class="dropdown-header">
-                                            <i class="fas fa-user-circle me-2"></i>@SR["Account"]
+                                            <i class="fas fa-user-circle me-2"></i>@SR["Account"] (@currentAdminRole)
                                         </h6>
                                     </li>
+                                    @if (currentAdminRole == "Owner")
+                                    {
+                                        <li>
+                                            <a class="dropdown-item" asp-area="" asp-controller="AdminManagement" asp-action="Team">
+                                                <i class="fas fa-users-cog me-2 text-primary"></i>Manage Admins
+                                            </a>
+                                        </li>
+                                    }
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         <a class="dropdown-item text-danger" asp-area="" asp-controller="Account" asp-action="Logout">

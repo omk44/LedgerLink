@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="aurora"] {
+  --ll-bg: #f4f6ff;
+  --ll-surface: #ffffff;
+  --ll-surface-alt: #f8fafc;
+  --ll-border: #e2e8f0;
+  --ll-text: #0f172a;
+  --ll-muted: #64748b;
+  --ll-accent: #4f46e5;
+  --ll-accent-2: #7c3aed;
+  --ll-glow: rgba(79, 70, 229, 0.14);
+}
+
+[data-theme="midnight"] {
+  --ll-bg: #070b14;
+  --ll-surface: #0f172a;
+  --ll-surface-alt: #162033;
+  --ll-border: #1e293b;
+  --ll-text: #f1f5f9;
+  --ll-muted: #94a3b8;
+  --ll-accent: #6366f1;
+  --ll-accent-2: #22d3ee;
+  --ll-glow: rgba(99, 102, 241, 0.22);
+}
+
+[data-theme="sunset"] {
+  --ll-bg: #fff7f5;
+  --ll-surface: #ffffff;
+  --ll-surface-alt: #fff1ed;
+  --ll-border: #fed7cd;
+  --ll-text: #1c1917;
+  --ll-muted: #78716c;
+  --ll-accent: #e11d48;
+  --ll-accent-2: #f97316;
+  --ll-glow: rgba(225, 29, 72, 0.15);
+}
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--ll-bg);
+    color: var(--ll-text);
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+}
+
+.ll-card {
+  background-color: var(--ll-surface);
+  border: 1px solid var(--ll-border);
+  color: var(--ll-text);
+}
+
+.ll-surface-alt {
+  background-color: var(--ll-surface-alt);
+}
+
+.ll-muted {
+  color: var(--ll-muted);
+}
+
+.ll-border {
+  border-color: var(--ll-border);
+}
+
+[data-theme="midnight"] input,
+[data-theme="midnight"] select,
+[data-theme="midnight"] textarea {
+  background-color: #162033;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+[data-theme="midnight"] table thead {
+  background-color: #162033 !important;
+  color: #94a3b8 !important;
+}
+
+[data-theme="midnight"] table tbody tr:hover {
+  background-color: rgba(30, 41, 59, 0.6) !important;
+}
+
+[data-theme="midnight"] .bg-white {
+  background-color: #0f172a !important;
+  color: #f1f5f9;
+}
+
+[data-theme="midnight"] .bg-slate-50 {
+  background-color: #162033 !important;
+}
+
+[data-theme="midnight"] .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+[data-theme="midnight"] .text-slate-700,
+[data-theme="midnight"] .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+[data-theme="midnight"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+[data-theme="midnight"] .border-slate-200,
+[data-theme="midnight"] .border-slate-200\/80,
+[data-theme="midnight"] .border-slate-100 {
+  border-color: #1e293b !important;
+}
+
+[data-theme="midnight"] .divide-slate-100 > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using LedgerLink.Models;
 
@@ -8,6 +9,8 @@ namespace LedgerLink.Interface
     {
         Task<Admin?> GetByEmailAsync(string email);
         Task<Admin?> GetByIdAsync(Guid id);
+        Task<Admin?> GetByIdAndShopAsync(Guid id, Guid shopId);
+        Task<IEnumerable<Admin>> GetAdminsByShopIdAsync(Guid shopId);
         Task<Admin?> GetByPasswordResetTokenAsync(string token);
         Task<bool> EmailExistsAsync(string email);
         Task<bool> HasAnyAdminAsync();

@@ -42,9 +42,12 @@ namespace LedgerLink.Models
 
         public bool IsLockedOut => LockoutEnd.HasValue && LockoutEnd.Value > DateTime.UtcNow;
 
-        // Optional: Role-based access (for future expansion)
+        // Optional: Role-based access ("Owner" or "Admin")
         [StringLength(50)]
         public string Role { get; set; } = "Admin";
+
+        // Audit trail: ID of the Owner who added this Admin (null for initial Shop Owner)
+        public Guid? CreatedByAdminId { get; set; }
 
         // Navigation property
         public Shop? Shop { get; set; }

@@ -1,10 +1,8 @@
 using System;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
+using LedgerLink.Filters;
 using LedgerLink.Interface;
 using LedgerLink.ViewModels;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LedgerLink.Controllers
@@ -20,92 +18,11 @@ namespace LedgerLink.Controllers
             _shopRepo = shopRepo;
         }
 
-        // Generate secure admin token
-        private string GenerateSecureToken(string adminId)
-        {
-            var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
-            var randomBytes = new byte[32];
-            using (var rng = RandomNumberGenerator.Create())
-            {
-                rng.GetBytes(randomBytes);
-            }
-            var randomString = Convert.ToBase64String(randomBytes);
-            return $"ADMIN_{adminId}_{timestamp}_{randomString}";
-        }
+        private bool IsAdminLoggedIn() =>
+            SessionAuthHelper.IsSessionAuthenticated(HttpContext.Session);
 
-        // Validate admin token format and expiry
-        private bool IsValidAdminToken(string token, out bool isExpired)
-        {
-            isExpired = false;
-            
-            if (string.IsNullOrEmpty(token) || !token.StartsWith("ADMIN_"))
-                return false;
-
-            var parts = token.Split('_');
-            if (parts.Length < 4)
-                return false;
-
-            if (long.TryParse(parts[2], out long timestamp))
-            {
-                var tokenTime = DateTimeOffset.FromUnixTimeSeconds(timestamp);
-                var expiry = tokenTime.AddMinutes(30); // 30 minute session
-                
-                if (DateTime.UtcNow > expiry)
-                {
-                    isExpired = true;
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        // Enhanced session validation
-        private bool IsAdminLoggedIn()
-        {
-            var sessionToken = HttpContext.Session.GetString("AdminToken");
-            var sessionExpiry = HttpContext.Session.GetString("SessionExpiry");
-            var sessionUserId = HttpContext.Session.GetString("UserId");
-            
-            // Basic validation
-            if (string.IsNullOrEmpty(sessionToken) || 
-                string.IsNullOrEmpty(sessionExpiry) ||
-                string.IsNullOrEmpty(sessionUserId))
-                return false;
-            
-            // Check session expiry
-            if (DateTime.TryParse(sessionExpiry, out var expiry) && expiry < DateTime.UtcNow)
-            {
-                // Clear expired session
-                ClearSession();
-                return false;
-            }
-            
-            // Validate token
-            if (IsValidAdminToken(sessionToken, out bool isExpired))
-            {
-                if (isExpired)
-                {
-                    ClearSession();
-                    return false;
-                }
-                return true;
-            }
-            
-            return false;
-        }
-
-        // Clear all session data
-        private void ClearSession()
-        {
-            HttpContext.Session.Remove("AdminToken");
-            HttpContext.Session.Remove("SessionExpiry");
-            HttpContext.Session.Remove("UserId");
-            HttpContext.Session.Remove("ShopId");
-            HttpContext.Session.Remove("IsAdminLoggedIn");
-            HttpContext.Session.Remove("AdminEmail");
-            HttpContext.Session.Remove("AdminName");
-        }
+        private void ClearSession() =>
+            SessionAuthHelper.ClearSession(HttpContext.Session);
 
         // GET: /Account/Login - Displays the login form
         public IActionResult Login()
@@ -151,10 +68,17 @@ namespace LedgerLink.Controllers
                     return View(model);
                 }
 
-                // Check if account is active
+                // Check if account and shop are active
                 if (!admin.IsActive)
                 {
-                    ModelState.AddModelError(string.Empty, "This account has been deactivated.");
+                    ModelState.AddModelError(string.Empty, "This account has been deactivated. Contact your shop owner.");
+                    return View(model);
+                }
+
+                var shop = admin.Shop ?? await _shopRepo.GetByIdAsync(admin.ShopId);
+                if (shop == null || !shop.IsActive)
+                {
+                    ModelState.AddModelError(string.Empty, "This shop account is currently inactive.");
                     return View(model);
                 }
 
@@ -164,23 +88,8 @@ namespace LedgerLink.Controllers
                     // Successful login - Reset failed attempts
                     await _adminRepo.ResetFailedLoginAsync(admin);
 
-                    // Generate secure session data
-                    var adminToken = GenerateSecureToken(admin.Id.ToString());
-                    var sessionExpiry = DateTime.UtcNow.AddMinutes(30);
-
-                    // Fetch shop details for session
-                    var shop = await _shopRepo.GetByIdAsync(admin.ShopId);
-
-                    // Set secure session variables
-                    HttpContext.Session.SetString("AdminToken", adminToken);
-                    HttpContext.Session.SetString("SessionExpiry", sessionExpiry.ToString());
-                    HttpContext.Session.SetString("UserId", admin.Id.ToString());
-                    HttpContext.Session.SetString("ShopId", admin.ShopId.ToString());
-                    HttpContext.Session.SetString("AdminEmail", admin.Email);
-                    HttpContext.Session.SetString("AdminName", admin.FullName);
-                    HttpContext.Session.SetString("ShopName", shop?.ShopName ?? "LedgerLink");
-                    HttpContext.Session.SetString("ShopPhoneNumber", shop?.PhoneNumber ?? "");
-                    HttpContext.Session.SetString("IsAdminLoggedIn", "true");
+                    // Populate secure server-side session (includes ShopId and Role)
+                    SessionAuthHelper.SetAuthenticatedSession(HttpContext.Session, admin, shop);
 
                     return RedirectToAction("Index", "Dashboard");
                 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using LedgerLink.Data;
@@ -17,15 +18,35 @@ namespace LedgerLink.Services
             _context = context;
         }
 
+        private static string NormalizeEmail(string email) =>
+            (email ?? string.Empty).Trim().ToLowerInvariant();
+
         public async Task<Admin?> GetByEmailAsync(string email)
         {
+            var normalized = NormalizeEmail(email);
             return await _context.Admins
-                .FirstOrDefaultAsync(a => a.Email.ToLower() == email.ToLower());
+                .Include(a => a.Shop)
+                .FirstOrDefaultAsync(a => a.Email.ToLower() == normalized);
         }
 
         public async Task<Admin?> GetByIdAsync(Guid id)
         {
             return await _context.Admins.FindAsync(id);
+        }
+
+        public async Task<Admin?> GetByIdAndShopAsync(Guid id, Guid shopId)
+        {
+            return await _context.Admins
+                .FirstOrDefaultAsync(a => a.Id == id && a.ShopId == shopId);
+        }
+
+        public async Task<IEnumerable<Admin>> GetAdminsByShopIdAsync(Guid shopId)
+        {
+            return await _context.Admins
+                .Where(a => a.ShopId == shopId)
+                .OrderByDescending(a => a.Role == "Owner")
+                .ThenBy(a => a.CreatedAt)
+                .ToListAsync();
         }
 
         public async Task<Admin?> GetByPasswordResetTokenAsync(string token)
@@ -37,8 +58,9 @@ namespace LedgerLink.Services
 
         public async Task<bool> EmailExistsAsync(string email)
         {
+            var normalized = NormalizeEmail(email);
             return await _context.Admins
-                .AnyAsync(a => a.Email.ToLower() == email.ToLower());
+                .AnyAsync(a => a.Email.ToLower() == normalized);
         }
 
         public async Task<bool> HasAnyAdminAsync()
@@ -48,6 +70,7 @@ namespace LedgerLink.Services
 
         public async Task<Admin> CreateAsync(Admin admin)
         {
+            admin.Email = NormalizeEmail(admin.Email);
             _context.Admins.Add(admin);
             await _context.SaveChangesAsync();
             return admin;

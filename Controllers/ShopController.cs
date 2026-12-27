@@ -1,9 +1,11 @@
 using System;
 using System.Threading.Tasks;
+using LedgerLink.Filters;
 using LedgerLink.Interface;
 using LedgerLink.Models;
 using LedgerLink.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace LedgerLink.Controllers
 {
@@ -22,6 +24,10 @@ namespace LedgerLink.Controllers
         [HttpGet]
         public IActionResult Register()
         {
+            if (SessionAuthHelper.IsSessionAuthenticated(HttpContext.Session))
+            {
+                return RedirectToAction("Index", "Dashboard");
+            }
             return View();
         }
 
@@ -37,19 +43,12 @@ namespace LedgerLink.Controllers
 
             try
             {
-                // Check if shop email already exists
-                var existingShopAdmin = await _adminRepo.GetByEmailAsync(model.ShopEmail);
-                if (existingShopAdmin != null)
-                {
-                    ModelState.AddModelError("ShopEmail", "A shop with this email already exists.");
-                    return View(model);
-                }
+                var normalizedAdminEmail = model.AdminEmail.Trim().ToLowerInvariant();
 
-                // Check if admin email already exists
-                var existingAdminByEmail = await _adminRepo.GetByEmailAsync(model.AdminEmail);
-                if (existingAdminByEmail != null)
+                // Application-level check (also enforced by DB unique index IX_Admins_Email)
+                if (await _adminRepo.EmailExistsAsync(normalizedAdminEmail))
                 {
-                    ModelState.AddModelError("AdminEmail", "An admin with this email already exists.");
+                    ModelState.AddModelError("AdminEmail", "An account with this email already exists.");
                     return View(model);
                 }
 
@@ -57,36 +56,42 @@ namespace LedgerLink.Controllers
                 var shop = new Shop
                 {
                     Id = Guid.NewGuid(),
-                    ShopName = model.ShopName,
-                    ShopEmail = model.ShopEmail,
-                    PhoneNumber = model.PhoneNumber,
-                    Address = model.Address,
+                    ShopName = model.ShopName.Trim(),
+                    ShopEmail = model.ShopEmail.Trim().ToLowerInvariant(),
+                    PhoneNumber = model.PhoneNumber?.Trim(),
+                    Address = model.Address?.Trim(),
                     SubscriptionPlan = "Free", // Default to free plan
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow,
                     SubscriptionExpiryDate = DateTime.UtcNow.AddDays(30) // 30-day free trial
                 };
 
-                await _shopRepo.CreateAsync(shop);
-
-                // Create admin for the shop
-                var admin = new Admin
+                // Create Owner account for the shop
+                var owner = new Admin
                 {
                     Id = Guid.NewGuid(),
-                    Email = model.AdminEmail,
-                    FullName = model.AdminName,
+                    Email = normalizedAdminEmail,
+                    FullName = model.AdminName.Trim(),
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(model.Password),
                     ShopId = shop.Id,
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow,
                     Role = "Owner",
+                    CreatedByAdminId = null,
                     FailedLoginAttempts = 0
                 };
 
-                await _adminRepo.CreateAsync(admin);
+                await _shopRepo.RegisterShopWithOwnerAsync(shop, owner);
 
-                TempData["SuccessMessage"] = "Shop registered successfully! You can now login with your admin credentials.";
-                return RedirectToAction("Login", "Account");
+                // Sign in the newly registered Owner immediately ("signup first, then use")
+                SessionAuthHelper.SetAuthenticatedSession(HttpContext.Session, owner, shop);
+                TempData["SuccessMessage"] = $"Welcome to LedgerLink! '{shop.ShopName}' is registered and ready to use.";
+                return RedirectToAction("Index", "Dashboard");
+            }
+            catch (DbUpdateException)
+            {
+                ModelState.AddModelError("AdminEmail", "An account with this email already exists.");
+                return View(model);
             }
             catch (Exception)
             {

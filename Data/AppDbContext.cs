@@ -10,6 +10,7 @@ namespace LedgerLink.Data
 
         public DbSet<Shop> Shops { get; set; } = null!;
         public DbSet<Admin> Admins { get; set; } = null!;
+        public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
         public DbSet<Customer> Customers { get; set; } = null!;
         public DbSet<Product> Products { get; set; } = null!;
         public DbSet<Transaction> Transactions { get; set; } = null!;
@@ -83,6 +84,23 @@ namespace LedgerLink.Data
                 .WithOne(t => t.Festival)
                 .HasForeignKey(t => t.FestivalId)
                 .OnDelete(DeleteBehavior.SetNull); // <-- ADDED this rule
+
+            // --- Unique Constraints ---
+            // Enforce globally unique Admin email so one credential cannot belong to multiple shops
+            modelBuilder.Entity<Admin>()
+                .HasIndex(a => a.Email)
+                .IsUnique();
+
+            // RefreshToken hash lookup + Cascade delete when Admin is removed
+            modelBuilder.Entity<RefreshToken>()
+                .HasIndex(rt => rt.TokenHash)
+                .IsUnique();
+
+            modelBuilder.Entity<RefreshToken>()
+                .HasOne(rt => rt.Admin)
+                .WithMany()
+                .HasForeignKey(rt => rt.AdminId)
+                .OnDelete(DeleteBehavior.Cascade);
 
             // --- Multi-Tenant Shop Relationships ---
             // Shop -> Admins (Cascade: deleting shop deletes all admins)
